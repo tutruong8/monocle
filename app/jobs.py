@@ -1,0 +1,104 @@
+import logging
+from datetime import timedelta
+
+from sqlalchemy import update
+from sqlmodel import Session, col, select
+
+from app.db import engine
+from app.ingest import run_ingest
+from app.models import Job, Run, WatchlistItem, utc_now
+from app.sources.boards import BOARD_FETCHERS
+from app.sources.http import SourceNotFoundError
+from app.sources.simplify import fetch_simplify
+
+log = logging.getLogger("monocle.jobs")
+MAX_ATTEMPTS = 3
+RETRY_DELAY = [timedelta(minutes=1), timedelta(minutes=5)]
+
+def enqueue_board(session: Session, ats: str, board: str) -> Job:
+    return _enqueue(session, "ingest_board", f"{ats}_{board}", {"ats": ats, "board": board})
+
+def enqueue_simplify(session: Session, level: str) -> Job:
+    return _enqueue(session, "ingest_simplify", f"simplify_{level}", {"level": level})
+
+def _enqueue(session: Session, kind: str, source: str, payload: dict) -> Job:
+    waiting = select(Job).where(Job.source == source, col(Job.status).in_(["queued", "running"]))
+    existing = session.exec(waiting).first()
+    if existing:
+        log.info("Job %s already exists, skipping enqueue", existing.id)
+        return existing
+    job = Job(kind=kind, source=source, payload=payload)
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    return job
+
+def enqueue_scheduled_ingests() -> list[int]:
+    with Session(engine) as session:
+        jobs = [enqueue_simplify(session, level) for level in ["new_grad", "intern"]]
+        boards = session.exec(select(WatchlistItem.ats, WatchlistItem.board).distinct()).all()
+        jobs += [enqueue_board(session, ats, board) for ats, board in boards]
+        log.info("Enqueued %d jobs", len(jobs))
+        return [job.id for job in jobs]
+
+
+def claim_next(session: Session) -> Job | None:
+    query = (select(Job).where(Job.status == "queued", col(Job.run_after) <= utc_now()).order_by(col(Job.id))).with_for_update(skip_locked=True).limit(1)
+    job = session.exec(query).first()
+    if job is None: 
+        return None
+    job.status = "running"
+    job.attempts += 1
+    job.started_at = utc_now()
+    session.add(job)
+    session.commit()
+    session.refresh(job)
+    log.info("Claimed job %s", job.id)
+    return job
+
+def _execute(session: Session, job: Job) -> Run:
+    if job.kind == "ingest_board":
+        ats, board = job.payload["ats"], job.payload["board"]
+        fetch = BOARD_FETCHERS[ats]
+        return run_ingest(session, job.source, lambda: fetch(board))
+    if job.kind == "ingest_simplify":
+        level = job.payload["level"]
+        return run_ingest(session, job.source, lambda: fetch_simplify(level))
+    raise ValueError(f"Unknown job kind {job.kind!r}")
+
+def work_one() -> bool:
+    with Session(engine) as session:
+        job = claim_next(session)
+        if job is None:
+            return False
+        try:
+            run = _execute(session, job)
+            job.status, job.run_id, job.error = "done", run.id, None
+            log.info("Job %s done", job.id)
+        except SourceNotFoundError as e:
+            job.status, job.error = "failed", str(e)
+            log.warning("Job %s failed: %s", job.id, e)
+        except Exception as e:
+            session.rollback()
+            job.error = f"{type(e).__name__}: {e}"[:500]
+            if job.attempts < MAX_ATTEMPTS:
+                job.status = "queued"
+                delay = RETRY_DELAY[min(job.attempts - 1, len(RETRY_DELAY) - 1)]
+                job.run_after = utc_now() + delay
+                log.warning("Job %s failed, will retry after %s: %s", job.id, delay, e)
+            else:
+                job.status = "failed"
+                log.error("Job %s failed permanently: %s", job.id, e)
+        if job.status in ("done", "failed"):
+            job.finished_at = utc_now()
+        session.add(job)
+        session.commit()
+        log.info("job %s %s: %s (attempt %d)%s", job.id, job.source, job.status, job.attempts,
+                 f" - {job.error}" if job.error else "")
+    return True
+
+def reclaim_running() -> int:
+    with Session(engine) as session:
+        result = session.exec(update(Job).where(col(Job.status) == "running").values(status="queued", run_after=utc_now()))
+        session.commit()
+        return result.rowcount

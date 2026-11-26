@@ -4,7 +4,8 @@ from sqlmodel import col, select
 from app.auth import CurrentUser
 from app.db import SessionDep
 from app.models import Profile, WatchlistItem
-from app.schemas import ProfileIn, UserPublic, WatchlistIn, WatchlistOut
+from app.schemas import ProfileIn, UserPublic, WatchlistIn, WatchlistOut, WatchlistQueued
+from app.jobs import enqueue_board
 
 router = APIRouter(tags=["me"])
 
@@ -33,8 +34,8 @@ def list_watchlist(user: CurrentUser, session: SessionDep):
     query = select(WatchlistItem).where(WatchlistItem.user_id == user.id).order_by(col(WatchlistItem.id))
     return session.exec(query).all()
 
-@router.post("/watchlist", response_model=WatchlistOut, status_code=201)
-def add_watchlist(data: WatchlistIn, user: CurrentUser, session: SessionDep):
+@router.post("/watchlist", response_model=WatchlistQueued, status_code=202)
+def add_to_watchlist(data: WatchlistIn, user: CurrentUser, session: SessionDep):
     board = data.board.lower()
     duplicate = select(WatchlistItem).where(WatchlistItem.user_id == user.id, WatchlistItem.ats == data.ats, WatchlistItem.board == board)
     if session.exec(duplicate).first():
@@ -43,7 +44,9 @@ def add_watchlist(data: WatchlistIn, user: CurrentUser, session: SessionDep):
     session.add(item)
     session.commit()
     session.refresh(item)
-    return item
+    
+    job = enqueue_board(session, data.ats, board)
+    return WatchlistQueued(id=item.id, ats=item.ats, board=item.board, job_id=job.id)
 
 @router.delete("/watchlist/{item_id}", status_code=204)
 def delete_watchlist(item_id: int, user: CurrentUser, session: SessionDep):
@@ -52,3 +55,4 @@ def delete_watchlist(item_id: int, user: CurrentUser, session: SessionDep):
         raise HTTPException(status_code=404, detail="Watchlist item not found")
     session.delete(item)
     session.commit()
+

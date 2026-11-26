@@ -8,11 +8,11 @@ from sqlmodel import Session, col, select
 from app.db import get_session, init_db
 from app.ingest import run_ingest
 from app.models import Posting, Run
-from app.sources.boards import fetch_ashby, fetch_greenhouse, fetch_lever
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.auth import current_user
-from app.routes import auth, me
+from app.routes import auth, jobs, me
+from app.sources.boards import BOARD_FETCHERS
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,10 +22,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Monocle", lifespan=lifespan)
 app.include_router(auth.router)
+app.include_router(jobs.router)
 app.include_router(me.router)
 LOGGED_IN = [Depends(current_user)]
 
-BOARD_FETCHERS = {"greenhouse": fetch_greenhouse, "ashby": fetch_ashby, "lever": fetch_lever}
+
 
 
 class Ats(str, Enum):

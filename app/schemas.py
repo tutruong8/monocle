@@ -38,3 +38,6 @@ class WatchlistIn(SQLModel):
 
 class WatchlistOut(WatchlistIn):
     id: int
+
+class WatchlistQueued(WatchlistOut):
+    job_id: int

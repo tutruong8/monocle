@@ -60,3 +60,18 @@ class WatchlistItem(SQLModel, table=True):
     ats: str
     board: str
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+class Job(SQLModel, table=True):
+    __tablename__="jobs"
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str
+    payload: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    source: str = Field(index=True)
+    status: str = Field(default="queued", index=True)
+    attempts: int = 0
+    run_after: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    run_id: int | None = None
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))

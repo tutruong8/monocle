@@ -50,3 +50,5 @@ def fetch_lever(board: str) -> list[dict]:
         }
         for job in jobs
     ]
+
+BOARD_FETCHERS = {"greenhouse": fetch_greenhouse, "ashby": fetch_ashby, "lever": fetch_lever}
