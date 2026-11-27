@@ -10,6 +10,7 @@ from app.models import Job, Run, WatchlistItem, utc_now
 from app.sources.boards import BOARD_FETCHERS
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
+from app.llm import extract_pending
 
 log = logging.getLogger("monocle.jobs")
 MAX_ATTEMPTS = 3
@@ -20,6 +21,9 @@ def enqueue_board(session: Session, ats: str, board: str) -> Job:
 
 def enqueue_simplify(session: Session, level: str) -> Job:
     return _enqueue(session, "ingest_simplify", f"simplify_{level}", {"level": level})
+
+def enqueue_extract(session: Session, source: str) -> Job:
+    return _enqueue(session, "extract_source", f"extract_{source}", {"source": source})
 
 def _enqueue(session: Session, kind: str, source: str, payload: dict) -> Job:
     waiting = select(Job).where(Job.source == source, col(Job.status).in_(["queued", "running"]))
@@ -64,6 +68,9 @@ def _execute(session: Session, job: Job) -> Run:
     if job.kind == "ingest_simplify":
         level = job.payload["level"]
         return run_ingest(session, job.source, lambda: fetch_simplify(level))
+    if job.kind == "extract_source":
+        extract_pending(session, job.payload["source"])
+        return None
     raise ValueError(f"Unknown job kind {job.kind!r}")
 
 def work_one() -> bool:
@@ -73,7 +80,7 @@ def work_one() -> bool:
             return False
         try:
             run = _execute(session, job)
-            job.status, job.run_id, job.error = "done", run.id, None
+            job.status, job.run_id, job.error = "done", run.id if run else None, None
             log.info("Job %s done", job.id)
         except SourceNotFoundError as e:
             job.status, job.error = "failed", str(e)

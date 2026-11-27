@@ -11,7 +11,7 @@ from app.models import Posting, Run
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.auth import current_user
-from app.routes import auth, jobs, me
+from app.routes import auth, jobs, llm, me
 from app.sources.boards import BOARD_FETCHERS
 
 @asynccontextmanager
@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Monocle", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(jobs.router)
+app.include_router(llm.router)
 app.include_router(me.router)
 LOGGED_IN = [Depends(current_user)]
 

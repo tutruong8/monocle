@@ -21,6 +21,8 @@ class Posting(SQLModel, table=True):
     first_seen_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
     last_seen_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
     closed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    content_hash: str | None = None
+    extract_status: str | None = None
 
 class Run(SQLModel, table=True):
     __tablename__ = "runs"
@@ -75,3 +77,24 @@ class Job(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
     started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+class Extraction(SQLModel, table=True):
+    __tablename__ = "extractions"
+    content_hash: str = Field(primary_key=True)
+    facts: dict | None = Field(default=None, sa_column=Column(JSON))
+    status: str
+    model: str
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+class LlmCall(SQLModel, table=True):
+    __tablename__ = "llm_calls"
+    id: int | None = Field(default=None, primary_key=True)
+    posting_id: int | None = Field(default=None, index=True)
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    latency_ms: int = 0
+    cost_usd: float = 0.0
+    ok: bool = False
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
