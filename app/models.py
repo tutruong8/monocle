@@ -26,7 +26,6 @@ class Posting(SQLModel, table=True):
 
 class Run(SQLModel, table=True):
     __tablename__ = "runs"
-
     id: int | None = Field(default=None, primary_key=True)
     source: str
     started_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
@@ -34,6 +33,7 @@ class Run(SQLModel, table=True):
     ok: bool = False
     counts: dict = Field(default_factory=dict, sa_column=Column(JSON))
     error: str | None = None
+    etag: str | None = None
 
 class User(SQLModel, table = True):
     __tablename__ = "users"

@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from sqlmodel import Session, col, select
 
 from app.db import get_session, init_db
-from app.ingest import run_ingest
+from app.ingest import run_ingest, last_etag
 from app.models import Posting, Run
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
@@ -19,7 +19,6 @@ async def lifespan(app: FastAPI):
     init_db()
     yield
 
-
 app = FastAPI(title="Monocle", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(jobs.router)
@@ -27,14 +26,10 @@ app.include_router(llm.router)
 app.include_router(me.router)
 LOGGED_IN = [Depends(current_user)]
 
-
-
-
 class Ats(str, Enum):
     greenhouse = "greenhouse"
     ashby = "ashby"
     lever = "lever"
-
 
 class Level(str, Enum):
     new_grad = "new_grad"
@@ -55,7 +50,7 @@ def health():
 
 @app.post("/admin/ingest/simplify/{level}", response_model=Run, dependencies=LOGGED_IN)
 def ingest_simplify(level: Level, session: Session = Depends(get_session)):
-    return _ingest(session, f"simplify_{level.value}", lambda: fetch_simplify(level.value))
+    return _ingest(session, f"simplify_{level.value}", lambda: fetch_simplify(level.value, last_etag(session, source=f"simplify_{level.value}")))
 
 @app.post("/admin/ingest/{ats}/{board}", response_model=Run, dependencies=LOGGED_IN)
 def ingest_board(ats: Ats, board: str, session: Session = Depends(get_session)):

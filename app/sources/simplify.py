@@ -14,9 +14,9 @@ LIST_URLS = {
 }
 
 
-def fetch_simplify(level: str) -> list[dict]:
-    items = polite_get(LIST_URLS[level]).json()
-    return [
+def fetch_simplify(level: str, etag: str | None) -> list[dict]:
+    response = polite_get(LIST_URLS[level], etag=etag)
+    rows = [
         {
             "external_id": item["id"],
             "url": item["url"],
@@ -26,6 +26,7 @@ def fetch_simplify(level: str) -> list[dict]:
             "terms": "; ".join(item.get("terms") or []) or None,
             "locations": "; ".join(item.get("locations") or []) or None,
         }
-        for item in items
+        for item in response.json()
         if item.get("active") and item.get("is_visible", True)
     ]
+    return rows, response.headers.get("etag")

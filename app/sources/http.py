@@ -11,6 +11,9 @@ _last_request: dict[str, float] = {}
 class SourceNotFoundError(Exception):
     """404: The source doesn't exist."""
 
+class NotModified(Exception):
+    """304: The source has not changed since the last fetch."""
+
 def _wait_for_turn(url: str) -> None:
     host = urlsplit(url).netloc
     wait = _last_request.get(host, 0) + MIN_INTERVAL - time.time()
@@ -18,17 +21,22 @@ def _wait_for_turn(url: str) -> None:
         time.sleep(wait)
     _last_request[host] = time.monotonic()
 
-def polite_get(url: str, **kwargs) -> httpx.Response:
+def polite_get(url: str, etag: str | None = None, **kwargs) -> httpx.Response:
+    headers = {"User-Agent": USER_AGENT}
+    if etag:
+        headers["If-None-Match"] = etag
     for attempt in (1, 2):
         _wait_for_turn(url)
         try:
-            response = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=30, **kwargs)
+            response = httpx.get(url, headers=headers, timeout=30, **kwargs)
         except httpx.TimeoutException:
             if attempt == 2:
                 raise
             continue
         if response.status_code in RETRYABLE_STATUS_CODES and attempt == 1:
             continue
+        if response.status_code == 304:
+            raise NotModified(f"Source not modified: {url}")
         if response.status_code == 404:
             raise SourceNotFoundError(f"Source not found: {url}")
         response.raise_for_status()

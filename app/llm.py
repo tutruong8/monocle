@@ -171,23 +171,36 @@ def ask_llm(session: Session, llm, text: str, posting_id: int | None = None) -> 
         return fill_gaps(facts, text)
     return None
 
+def get_facts(session: Session, llm, text:str, posting_id: int | None = None) -> tuple[str, PostingFacts | None, bool]:
+    key = content_key(text)
+    saved = session.get(Extraction, key)
+    if saved  is not None and saved.status == "ok" and saved.model == llm.name:
+        return key, PostingFacts.model_validate(saved.facts), True
+    facts = ask_llm(session, llm, text, posting_id=posting_id)
+    row = {"content_hash": key, "facts": facts.model_dump(mode="json") if facts else None, "status": "ok" if facts else "needs_review", "model": llm.name}
+    session.exec(insert(Extraction).values(row).on_conflict_do_update(index_elements=["content_hash"], set_=row))
+    session.commit()
+    return key, facts, False
+
 def extract_pending(session: Session, source: str, llm = None) -> dict:
     llm = llm or get_llm()
-    counts = {"extracted": 0, "needs_review": 0, "skipped": 0}
-    pending = session.exec(select(Posting).where(Posting.source == source, col(Posting.description).is_not(None), col(Posting.extract_status).is_(None), col(Posting.closed_at).is_(None))).all()
+    counts = {"extracted": 0, "cache_hits": 0, "needs_review": 0, "skipped": 0}
+    pending = session.exec(
+        select(Posting).where(
+            Posting.source == source, 
+            col(Posting.description).is_not(None), 
+            col(Posting.extract_status).is_(None), 
+            col(Posting.closed_at).is_(None),
+            )
+        ).all()
     for posting in pending:
         if SENIOR_TITLE.search(posting.title):
             posting.extract_status = "skipped"
             counts["skipped"] += 1
         else:
-            text = clean_text(posting.description)
-            key = content_key(text)
-            facts = ask_llm(session, llm, text, posting_id=posting.id)
-            status = "ok" if facts else "needs_review"
-            row = {"content_hash": key, "facts": facts.model_dump(mode="json") if facts else None, "status": status, "model": llm.name}
-            session.exec(insert(Extraction).values(row).on_conflict_do_update(index_elements=["content_hash"], set_=row))
-            posting.content_hash, posting.extract_status = key, status
-            counts["extracted" if facts else "needs_review"] += 1
+            key, facts, hit = get_facts(session, llm, clean_text(posting.description), posting_id=posting.id)
+            posting.content_hash, posting.extract_status = key, "ok" if facts else "needs_review"
+            counts["cache_hits" if hit else "extracted" if facts else "needs_review"] += 1
         session.add(posting)
         session.commit()
     log.info("extract %s, %s", source, counts)

@@ -5,6 +5,7 @@ from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert 
 from sqlmodel import Session, col, select
 from app.models import Posting, Run, utc_now
+from app.sources.http import NotModified
 
 TRACKING_PARAMS = {"gh_src", "source", "ref"}
 BATCH = 1000
@@ -57,17 +58,27 @@ def close_missing(session: Session, source: str, run_started: datetime) -> int:
     )
     return session.exec(stmt).rowcount
 
+def last_etag(session: Session, source: str) -> str | None:
+    return session.exec(
+        select(Run.etag)
+        .where(Run.source == source, col(Run.ok).is_(True), col(Run.etag).is_not(None))
+        .order_by(col(Run.id).desc())
+    ).first()
+
 def run_ingest(session: Session, source: str, fetch: Callable[[], list[dict]]) -> Run:
     run = Run(source=source)
     session.add(run)
     session.commit()
     session.refresh(run)
     try:
-        rows = fetch()
+        result = fetch()
+        rows, run.etag = result if isinstance(result, tuple) else (result, None)
         counts = upsert_posting(session, source, rows, seen_at=run.started_at)
         counts["closed"] = close_missing(session, source, run.started_at)
         run.ok = True
         run.counts = counts
+    except NotModified:
+        run.counts, run.ok = {"unchanged": True}, True
     except Exception as exc:
         session.rollback()
         run.error = f"{type(exc).__name__}: {exc}"[:500]

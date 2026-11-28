@@ -5,7 +5,7 @@ from sqlalchemy import update
 from sqlmodel import Session, col, select
 
 from app.db import engine
-from app.ingest import run_ingest
+from app.ingest import run_ingest, last_etag
 from app.models import Job, Run, WatchlistItem, utc_now
 from app.sources.boards import BOARD_FETCHERS
 from app.sources.http import SourceNotFoundError
@@ -67,10 +67,14 @@ def _execute(session: Session, job: Job) -> Run:
         return run_ingest(session, job.source, lambda: fetch(board))
     if job.kind == "ingest_simplify":
         level = job.payload["level"]
-        return run_ingest(session, job.source, lambda: fetch_simplify(level))
+        return run_ingest(session, job.source, lambda: fetch_simplify(level, last_etag(session, job.source)))
     if job.kind == "extract_source":
-        extract_pending(session, job.payload["source"])
-        return None
+        run = Run(source=job.source)
+        run.counts = extract_pending(session, job.payload["source"])
+        run.ok, run.finished_at = True, utc_now()
+        session.add(run)
+        session.commit()
+        return run
     raise ValueError(f"Unknown job kind {job.kind!r}")
 
 def work_one() -> bool:

@@ -1,5 +1,5 @@
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import case, func
 from sqlmodel import select
@@ -7,7 +7,7 @@ from sqlmodel import select
 from app.auth import current_user
 from app.db import SessionDep
 from app.jobs import enqueue_extract
-from app.llm import PostingFacts, ask_llm, clean_text, get_llm
+from app.llm import PostingFacts, clean_text, get_facts, get_llm
 from app.models import Extraction, LlmCall, Posting
 
 router = APIRouter(tags=["llm"], dependencies=[Depends(current_user)])
@@ -16,13 +16,14 @@ class ExtractIn(BaseModel):
     text: str = Field(min_length=20, max_length=20_000)
 
 @router.post("/extract", response_model=PostingFacts)
-def extract_facts(data: ExtractIn, session: SessionDep):
+def extract(data: ExtractIn, response: Response, session: SessionDep):
     try:
-        facts = ask_llm(session, get_llm(), clean_text(data.text))
+        _, facts, hit = get_facts(session, get_llm(), clean_text(data.text))
     except httpx.HTTPError as e:
         raise HTTPException(status_code=503, detail=f"Model cannot be reached: {e}")
     if facts is None:
         raise HTTPException(status_code=502, detail="Model did not return valid facts after 2 attempts, check GET /admin/llm/calls for details")
+    response.headers["X-Cache"] = "hit" if hit else "miss"
     return facts
 
 @router.get("/postings/{posting_id}/facts")
