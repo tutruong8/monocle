@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import EmailStr, StringConstraints, model_validator
 from sqlmodel import Field, SQLModel
+from enum import Enum
 
 BoardName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
 
@@ -26,6 +27,7 @@ class ProfileIn(SQLModel):
     locations: list[str] = Field(default_factory=list)
     remote_ok: bool = True
     stack: list[str] = Field(default_factory=list)
+    roles: list[Literal["software", "data", "hardware", "product", "finance", "other"]] = Field(default_factory=list)
     @model_validator(mode="after")
     def ms_after_grad(self):
         if self.ms_start and self.grad_date and self.ms_start < self.grad_date:
@@ -41,3 +43,29 @@ class WatchlistOut(WatchlistIn):
 
 class WatchlistQueued(WatchlistOut):
     job_id: int
+
+class AppStatus(str, Enum):
+    saved = "saved"
+    applied = "applied"
+    interviewing = "interviewing"
+    offered = "offered"
+    rejected = "rejected"
+    not_interested = "not_interested"
+
+class StatusIn(SQLModel):
+    status: AppStatus | None
+
+class PostingOut(SQLModel):
+    id: int
+    company: str
+    title: str
+    level: str
+    locations: str | None
+    url_norm: str
+    first_seen_at: datetime
+    extract_status: str | None
+    passed: bool | None
+    reasons: list[str]
+    status: AppStatus | None
+    role: str | None
+    degrees: list[str] | None

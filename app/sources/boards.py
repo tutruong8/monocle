@@ -1,4 +1,5 @@
 from app.sources.http import polite_get
+from app.sources.labels import level_from_metadata
 
 
 def fetch_greenhouse(board: str) -> list[dict]:
@@ -12,6 +13,7 @@ def fetch_greenhouse(board: str) -> list[dict]:
             "title": job["title"],
             "locations": (job.get("location") or {}).get("name"),
             "description": job.get("content"),
+            "level": level_from_metadata(job.get("metadata")),
         }
         for job in jobs
     ]

@@ -4,6 +4,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import select
 from app.auth import create_token, hash_pass, verify_pass
 from app.db import SessionDep
+from app.matches import refresh_matches
 from app.models import Profile, User
 from app.schemas import Token, UserCreate, UserPublic
 
@@ -20,6 +21,8 @@ def register(data: UserCreate, session: SessionDep):
     session.refresh(user)
     session.add(Profile(user_id=user.id))
     session.commit()
+    refresh_matches(session, user_id=user.id) # verdicts for default profile so ?passed= works from the start
+    session.refresh(user)
     return user
 
 @router.post("/login", response_model=Token)

@@ -11,7 +11,7 @@ from app.models import Posting, Run
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.auth import current_user
-from app.routes import auth, jobs, llm, me
+from app.routes import auth, jobs, llm, me, postings
 from app.sources.boards import BOARD_FETCHERS
 
 @asynccontextmanager
@@ -62,11 +62,4 @@ def list_runs(limit: int = 20, session: Session = Depends(get_session)):
     query = select(Run).order_by(col(Run.started_at).desc()).limit(limit)
     return session.exec(query).all()
 
-@app.get("/postings", response_model=list[Posting], dependencies=LOGGED_IN)
-def list_postings(limit: int = 50, level: Level | None = None, include_closed: bool = False, session: Session = Depends(get_session)):
-    query = select(Posting)
-    if level:
-        query = query.where(col(Posting.level) == level.value)
-    if not include_closed:
-        query = query.where(col(Posting.closed_at).is_(None))
-    return session.exec(query.order_by(col(Posting.first_seen_at).desc()).limit(limit)).all()
+app.include_router(postings.router)

@@ -11,6 +11,7 @@ from app.sources.boards import BOARD_FETCHERS
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.llm import extract_pending
+from app.matches import refresh_matches
 
 log = logging.getLogger("monocle.jobs")
 MAX_ATTEMPTS = 3
@@ -67,10 +68,14 @@ def _execute(session: Session, job: Job) -> Run:
         return run_ingest(session, job.source, lambda: fetch(board))
     if job.kind == "ingest_simplify":
         level = job.payload["level"]
-        return run_ingest(session, job.source, lambda: fetch_simplify(level, last_etag(session, job.source)))
+        run = run_ingest(session, job.source, lambda: fetch_simplify(level, last_etag(session, job.source)))
+        if not run.counts.get("unchanged"):
+            refresh_matches(session, source=job.source)  # new postings get a verdict for every user
+        return run
     if job.kind == "extract_source":
-        run = Run(source=job.source)
+        run = Run(source=job.source)  # extract_greenhouse_imc: its counts show the cache hits
         run.counts = extract_pending(session, job.payload["source"])
+        run.counts["matched"] = refresh_matches(session, source=job.payload["source"])  # facts are in: run the rules
         run.ok, run.finished_at = True, utc_now()
         session.add(run)
         session.commit()

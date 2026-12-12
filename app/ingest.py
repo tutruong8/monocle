@@ -37,12 +37,14 @@ def upsert_posting(session: Session, source: str, row: list[dict], seen_at: date
         ]
     for i in range(0, len(values), BATCH):
         stmt = insert(Posting).values(values[i:i+BATCH])
+        labels = {c: stmt.excluded[c] for c in ("level", "role", "degrees") if c in values[i]}
         stmt = stmt.on_conflict_do_update(
             index_elements=["url_norm"],
             set_= {
                 "title": stmt.excluded.title,
                 "last_seen_at": stmt.excluded.last_seen_at,
                 "closed_at": None,
+                **labels,
             },
         )
         session.exec(stmt)

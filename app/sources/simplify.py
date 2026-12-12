@@ -1,6 +1,7 @@
 import os
 
 from app.sources.http import polite_get
+from app.sources.labels import degrees_from_list, role_from_category
 
 LIST_URLS = {
     "new_grad": os.environ.get(
@@ -25,6 +26,8 @@ def fetch_simplify(level: str, etag: str | None) -> list[dict]:
             "level": level,
             "terms": "; ".join(item.get("terms") or []) or None,
             "locations": "; ".join(item.get("locations") or []) or None,
+            "role": role_from_category(item.get("category")),
+            "degrees": degrees_from_list(item.get("degrees")),
         }
         for item in response.json()
         if item.get("active") and item.get("is_visible", True)

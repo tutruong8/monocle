@@ -23,6 +23,8 @@ class Posting(SQLModel, table=True):
     closed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     content_hash: str | None = None
     extract_status: str | None = None
+    role: str | None = None
+    degrees: list[str] | None = Field(default=None, sa_column=Column(JSON))
 
 class Run(SQLModel, table=True):
     __tablename__ = "runs"
@@ -53,6 +55,7 @@ class Profile(SQLModel, table = True):
     locations: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     remote_ok: bool = True
     stack: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    roles: list[str] = Field(default_factory=list, sa_column=Column(JSON))
 
 class WatchlistItem(SQLModel, table=True):
     __tablename__ = "watchlist"
@@ -98,3 +101,16 @@ class LlmCall(SQLModel, table=True):
     ok: bool = False
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
+
+class Match (SQLModel, table=True):
+    __tablename__ = "matches"
+    __table_args__ = (UniqueConstraint("user_id", "posting_id"),)
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    posting_id: int = Field(foreign_key="postings.id", index=True)
+    passed: bool = False
+    reasons: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    status: str | None = None
+    status_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    notified_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    evaluated_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))

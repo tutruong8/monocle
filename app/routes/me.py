@@ -6,6 +6,7 @@ from app.db import SessionDep
 from app.models import Profile, WatchlistItem
 from app.schemas import ProfileIn, UserPublic, WatchlistIn, WatchlistOut, WatchlistQueued
 from app.jobs import enqueue_board
+from app.matches import refresh_matches
 
 router = APIRouter(tags=["me"])
 
@@ -26,6 +27,7 @@ def put_profile(data: ProfileIn, user: CurrentUser, session: SessionDep):
     profile.sqlmodel_update(data.model_dump())
     session.add(profile)
     session.commit()
+    refresh_matches(session, user_id=user.id)  # new profile means new verdicts for every open posting
     session.refresh(profile)
     return profile
 
@@ -44,7 +46,6 @@ def add_to_watchlist(data: WatchlistIn, user: CurrentUser, session: SessionDep):
     session.add(item)
     session.commit()
     session.refresh(item)
-    
     job = enqueue_board(session, data.ats, board)
     return WatchlistQueued(id=item.id, ats=item.ats, board=item.board, job_id=job.id)
 

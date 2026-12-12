@@ -194,7 +194,7 @@ def extract_pending(session: Session, source: str, llm = None) -> dict:
             )
         ).all()
     for posting in pending:
-        if SENIOR_TITLE.search(posting.title):
+        if SENIOR_TITLE.search(posting.title) or posting.level in ("senior", "mid", "event"):
             posting.extract_status = "skipped"
             counts["skipped"] += 1
         else:
