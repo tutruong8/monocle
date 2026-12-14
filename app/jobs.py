@@ -29,6 +29,7 @@ def enqueue_simplify(session: Session, level: str) -> Job:
 def enqueue_extract(session: Session, source: str) -> Job:
     return _enqueue(session, "extract_source", f"extract_{source}", {"source": source})
 
+#For the scheduler, queue daly and weekly reports. Safe to call twice
 def enqueue_reports(kind: str) -> int:
     with Session(engine) as session:
         return _enqueue(session, f"send_{kind}", f"report_{kind}", {}).id

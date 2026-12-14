@@ -1,3 +1,4 @@
+"""AI's job is to read a job posting, fill in a form of facts. Code decides what they mean"""
 import hashlib
 import html
 import json
@@ -18,7 +19,7 @@ from sqlmodel import Session, col, select
 from app.models import Extraction, LlmCall, Posting
 
 log = logging.getLogger("monocle.llm")
-EXTRACTOR_VERSION = "v3"
+EXTRACTOR_VERSION = "v3" #bump when prompt or PostingFacts changes
 MAX_CHARS = 6000
 PRICE_IN_PER_MTOK = float(os.environ.get("LMM_PRICE_IN_PER_MTOK", "0"))
 PRPRICE_OUT_PER_MTOK = float(os.environ.get("LMM_PRICE_OUT_PER_MTOK", "0"))
@@ -65,6 +66,7 @@ Reply with only a JSON object with the following fields:
 Never guess: when the posting doesn't say, use null, false or "unknown" for single values, and an empty list [] for lists.
 Do not include any comments or explanations."""
 
+#Greenhouse sends GTML w escaped entities (&lt;p%gt;): unescape, strip tags, squeeze spaces
 def clean_text(raw: str | None) -> str:
     if not raw:
         return ""
@@ -80,6 +82,7 @@ class Reply:
     input_tokens: int
     output_tokens: int
 
+#Model running on your own machine through Ollama: $0 per call
 class OllamaLLM:
     def __init__(self, url: str, model: str):
         self.url, self.model = url.rstrip("/"), model
@@ -92,10 +95,10 @@ class OllamaLLM:
                 "model": self.model,
                 "messages": messages,
                 "stream": False,
-                "format": PostingFacts.model_json_schema(),
+                "format": PostingFacts.model_json_schema(), #Ollama constrains output to this shape
                 "options": {"temperature": 0},
             },
-            timeout=180,
+            timeout=180, #Smol model on CPU can take abit
         )
         response.raise_for_status()
         data = response.json()
@@ -105,6 +108,7 @@ class OllamaLLM:
             data.get("eval_count", 0)
         )
 
+#No model at all: few regexes. For testing and stranger's first docker compose up
 class FakeLLM:
     name = "fake"
 
@@ -143,6 +147,7 @@ def _log_call(session: Session, llm, posting_id, reply: Reply | None, started: f
     ))
     session.commit()
 
+#Code backstop for what a smol model misses: If "unknown" for remote role, look for words
 def fill_gaps(facts: PostingFacts, text: str) -> PostingFacts:
     if facts.remote == "unknown":
         for value, pattern in REMOTE_WORDS:
@@ -151,6 +156,7 @@ def fill_gaps(facts: PostingFacts, text: str) -> PostingFacts:
                 break
     return facts
 
+#Ask once; if answer is invalid, show model the error and ask again. Every call is logged. Return none if both attempts fail; network errors are raised to caller.
 def ask_llm(session: Session, llm, text: str, posting_id: int | None = None) -> PostingFacts | None:
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}]
     for _ in range(2):
@@ -171,6 +177,7 @@ def ask_llm(session: Session, llm, text: str, posting_id: int | None = None) -> 
         return fill_gaps(facts, text)
     return None
 
+#Cache in front of the model: return (cache key, facts or None, whether it was a cache it). Same text, under same EXTRACTOR_VERSION and model, goes to model once.
 def get_facts(session: Session, llm, text:str, posting_id: int | None = None) -> tuple[str, PostingFacts | None, bool]:
     key = content_key(text)
     saved = session.get(Extraction, key)
@@ -182,6 +189,7 @@ def get_facts(session: Session, llm, text:str, posting_id: int | None = None) ->
     session.commit()
     return key, facts, False
 
+#Fills in facts for every open posting of a souce that has a description but no facts yet.
 def extract_pending(session: Session, source: str, llm = None) -> dict:
     llm = llm or get_llm()
     counts = {"extracted": 0, "cache_hits": 0, "needs_review": 0, "skipped": 0}

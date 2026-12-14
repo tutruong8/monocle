@@ -14,7 +14,7 @@ LIST_URLS = {
     ),
 }
 
-
+#List's rows and its new Etag, or raise NotModified when it hasn't changed since 'etag'
 def fetch_simplify(level: str, etag: str | None) -> list[dict]:
     response = polite_get(LIST_URLS[level], etag=etag)
     rows = [

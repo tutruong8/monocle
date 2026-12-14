@@ -24,7 +24,7 @@ def _wait_for_turn(url: str) -> None:
 def polite_get(url: str, etag: str | None = None, **kwargs) -> httpx.Response:
     headers = {"User-Agent": USER_AGENT}
     if etag:
-        headers["If-None-Match"] = etag
+        headers["If-None-Match"] = etag #Only send if it changed since this version
     for attempt in (1, 2):
         _wait_for_turn(url)
         try:
@@ -35,7 +35,7 @@ def polite_get(url: str, etag: str | None = None, **kwargs) -> httpx.Response:
             continue
         if response.status_code in RETRYABLE_STATUS_CODES and attempt == 1:
             continue
-        if response.status_code == 304:
+        if response.status_code == 304: #before raise_for_status, which treats 304 as an error
             raise NotModified(f"Source not modified: {url}")
         if response.status_code == 404:
             raise SourceNotFoundError(f"Source not found: {url}")

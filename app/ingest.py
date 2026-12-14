@@ -60,6 +60,7 @@ def close_missing(session: Session, source: str, run_started: datetime) -> int:
     )
     return session.exec(stmt).rowcount
 
+#Etag of last version of this source was fully saved
 def last_etag(session: Session, source: str) -> str | None:
     return session.exec(
         select(Run.etag)
@@ -74,6 +75,7 @@ def run_ingest(session: Session, source: str, fetch: Callable[[], list[dict]]) -
     session.refresh(run)
     try:
         result = fetch()
+        #Community list return (rows, etag), boards return just rows
         rows, run.etag = result if isinstance(result, tuple) else (result, None)
         counts = upsert_posting(session, source, rows, seen_at=run.started_at)
         counts["closed"] = close_missing(session, source, run.started_at)

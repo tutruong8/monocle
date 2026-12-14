@@ -21,10 +21,10 @@ class Posting(SQLModel, table=True):
     first_seen_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
     last_seen_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
     closed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
-    content_hash: str | None = None
-    extract_status: str | None = None
-    role: str | None = None
-    degrees: list[str] | None = Field(default=None, sa_column=Column(JSON))
+    content_hash: str | None = None #Which extraction holds posting's facts
+    extract_status: str | None = None #None, ok, needs_review, skipped
+    role: str | None = None #Source's own category, in your words (community lists)
+    degrees: list[str] | None = Field(default=None, sa_column=Column(JSON)) #Sources own degree list
 
 class Run(SQLModel, table=True):
     __tablename__ = "runs"
@@ -35,7 +35,7 @@ class Run(SQLModel, table=True):
     ok: bool = False
     counts: dict = Field(default_factory=dict, sa_column=Column(JSON))
     error: str | None = None
-    etag: str | None = None
+    etag: str | None = None #Ver of source this run saved (community list only))
 
 class User(SQLModel, table = True):
     __tablename__ = "users"
@@ -55,7 +55,7 @@ class Profile(SQLModel, table = True):
     locations: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     remote_ok: bool = True
     stack: list[str] = Field(default_factory=list, sa_column=Column(JSON))
-    roles: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    roles: list[str] = Field(default_factory=list, sa_column=Column(JSON)) #empty = any role
 
 class WatchlistItem(SQLModel, table=True):
     __tablename__ = "watchlist"
@@ -83,16 +83,16 @@ class Job(SQLModel, table=True):
 
 class Extraction(SQLModel, table=True):
     __tablename__ = "extractions"
-    content_hash: str = Field(primary_key=True)
-    facts: dict | None = Field(default=None, sa_column=Column(JSON))
-    status: str
+    content_hash: str = Field(primary_key=True) #sha256 of extractor version + cleaned text
+    facts: dict | None = Field(default=None, sa_column=Column(JSON)) #None when the model never gave valid output
+    status: str #ok or needs_review
     model: str
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
 
 class LlmCall(SQLModel, table=True):
     __tablename__ = "llm_calls"
     id: int | None = Field(default=None, primary_key=True)
-    posting_id: int | None = Field(default=None, index=True)
+    posting_id: int | None = Field(default=None, index=True) #None for POST /extract
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
@@ -102,6 +102,7 @@ class LlmCall(SQLModel, table=True):
     error: str | None = None
     created_at: datetime = Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
 
+#One user's verdict on one posting, plus where they are w it
 class Match (SQLModel, table=True):
     __tablename__ = "matches"
     __table_args__ = (UniqueConstraint("user_id", "posting_id"),)

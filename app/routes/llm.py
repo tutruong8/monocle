@@ -15,6 +15,7 @@ router = APIRouter(tags=["llm"], dependencies=[Depends(current_user)])
 class ExtractIn(BaseModel):
     text: str = Field(min_length=20, max_length=20_000)
 
+#AI job: on any text you paste: posting in, validated facts out. Repeats from cache
 @router.post("/extract", response_model=PostingFacts)
 def extract(data: ExtractIn, response: Response, session: SessionDep):
     try:
@@ -38,6 +39,7 @@ def posting_facts(posting_id: int, session: SessionDep):
 def extract_source(source: str, session: SessionDep):
     return {"job_id": enqueue_extract(session, source).id}
 
+#Cost log, totalled per model
 @router.get("/admin/llm/costs")
 def llm_costs(session: SessionDep):
     rows = session.exec(

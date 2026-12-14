@@ -53,7 +53,7 @@ class AppStatus(str, Enum):
     not_interested = "not_interested"
 
 class StatusIn(SQLModel):
-    status: AppStatus | None
+    status: AppStatus | None #Null clears it
 
 class PostingOut(SQLModel):
     id: int
@@ -64,7 +64,7 @@ class PostingOut(SQLModel):
     url_norm: str
     first_seen_at: datetime
     extract_status: str | None
-    passed: bool | None
+    passed: bool | None #None means no verdict yet
     reasons: list[str]
     status: AppStatus | None
     role: str | None
