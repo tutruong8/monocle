@@ -79,7 +79,7 @@ Data. Public job postings only. No résumé is needed: the rules read your profi
 
 ## Built With
 - FastAPI and SQLModel on Python 3.14, with Postgres 18
-- A worker container: APScheduler for the schedule, a Postgrestable as the job queue
+- A worker container: APScheduler for the schedule, a Postgres table as the job queue
 - Ollama running qwen2.5:3b for extraction, or a regex "fake LLM" that needs no download
 - Mailpit to catch email locally; fpdf2 and Be Vietnam Pro for the weekly PDF
 - Docker Compose and uv
@@ -195,8 +195,5 @@ See the [open issues](https://github.com/tutruong8/monocle/issues) for a full li
 Travis Tú Trương - travistu8@icloud.com
 
 Project Link: [https://github.com/tutruong8/monocle](https://github.com/tutruong8/monocle)
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
