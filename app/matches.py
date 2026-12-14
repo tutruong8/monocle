@@ -22,8 +22,7 @@ def load_facts(extraction: Extraction | None) -> PostingFacts | None:
 
 # Run rules on every open post (or source) for every profile and save the verdicts. Postings still waiting for the model are left for later. Application status isn't considered
 def refresh_matches(session: Session, user_id: int | None = None, source: str | None = None) -> int:
-    profiles = session.exec(
-        select(Profile).where(Profile.user_id == user_id)).all()
+    profiles = session.exec(select(Profile) if user_id is None else select(Profile).where(Profile.user_id == user_id)).all()
     query = (
         select(Posting, Extraction)
         .join(Extraction, col(Extraction.content_hash) == col(Posting.content_hash), isouter=True)
@@ -45,16 +44,16 @@ def refresh_matches(session: Session, user_id: int | None = None, source: str | 
                 "reasons": verdict.reasons,
                 "evaluated_at": now,
             })
-        for i in range(0, len(values), BATCH):
-            stmt = insert(Match).values(values[i:i+BATCH])
-            smt = stmt.on_conflict_do_update(
-                index_elements=["user_id", "posting_id"],
-                set_={
-                    "passed": stmt.excluded.passed,
-                    "reasons": stmt.excluded.reasons,
-                    "evaluated_at": stmt.excluded.evaluated_at,
-                },
-            )
-            session.exec(smt)
-        session.commit()
+    for i in range(0, len(values), BATCH):
+        stmt = insert(Match).values(values[i:i+BATCH])
+        smt = stmt.on_conflict_do_update(
+        index_elements=["user_id", "posting_id"],
+        set_={
+            "passed": stmt.excluded.passed,
+            "reasons": stmt.excluded.reasons,
+            "evaluated_at": stmt.excluded.evaluated_at,
+        },
+        )
+        session.exec(smt)
+    session.commit()
     return len(values)
