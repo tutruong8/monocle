@@ -37,8 +37,11 @@ def main() -> None:
     scheduler.add_job(enqueue_reports, "cron", args=["weekly"], day_of_week="sun", hour=18, minute=0, id="weekly_report",
                       misfire_grace_time=late)
     scheduler.start()
+    enqueue_scheduled_ingests()  # catch up on postings from while the computer was off; ETags make it cheap if nothing changed
     if datetime.now(ZoneInfo(os.environ.get("TZ", "UTC"))).hour >= 8:
-        enqueue_reports("daily")  # started after 8:00 (the computer was off?): today's digest now; a no-op if it went out
+        enqueue_reports("daily")  # queued after the ingests, and jobs run oldest first, so today's digest includes what they find
+    if datetime.now(ZoneInfo(os.environ.get("TZ", "UTC"))).weekday() == 6 and datetime.now(ZoneInfo(os.environ.get("TZ", "UTC"))).hour >= 18:
+        enqueue_reports("weekly")  # started Sunday after 18:00: this week's report now; a no-op if it went out
     next_run = scheduler.get_job("scheduled_ingests").next_run_time
     log.info("worker up: %d interrupted job(s) requeued; next scheduled ingest %s; next digest %s",
              requeued, next_run, scheduler.get_job("daily_digest").next_run_time)
