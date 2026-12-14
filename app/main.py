@@ -11,7 +11,7 @@ from app.models import Posting, Run
 from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.auth import current_user
-from app.routes import auth, jobs, llm, me, postings
+from app.routes import auth, jobs, llm, me, postings, reports
 from app.sources.boards import BOARD_FETCHERS
 
 @asynccontextmanager
@@ -24,6 +24,8 @@ app.include_router(auth.router)
 app.include_router(jobs.router)
 app.include_router(llm.router)
 app.include_router(me.router)
+app.include_router(postings.router)
+app.include_router(reports.router)
 LOGGED_IN = [Depends(current_user)]
 
 class Ats(str, Enum):

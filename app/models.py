@@ -114,3 +114,14 @@ class Match (SQLModel, table=True):
     status_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     notified_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     evaluated_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+#One row per user, kind and day: proof email went out so it nevert goes out twice
+class Digest(SQLModel, table=True):
+    __tablename__ = "digests"
+    __table_args__ = (UniqueConstraint("user_id", "kind","day"),)
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    kind: str #daily or weekly
+    day: date
+    sent_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    count: int = 0

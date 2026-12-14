@@ -12,6 +12,9 @@ from app.sources.http import SourceNotFoundError
 from app.sources.simplify import fetch_simplify
 from app.llm import extract_pending
 from app.matches import refresh_matches
+from app.reports.digest import send_daily_digests
+from app.reports.weekly_pdf import send_weekly_reports
+
 
 log = logging.getLogger("monocle.jobs")
 MAX_ATTEMPTS = 3
@@ -25,6 +28,10 @@ def enqueue_simplify(session: Session, level: str) -> Job:
 
 def enqueue_extract(session: Session, source: str) -> Job:
     return _enqueue(session, "extract_source", f"extract_{source}", {"source": source})
+
+def enqueue_reports(kind: str) -> int:
+    with Session(engine) as session:
+        return _enqueue(session, f"send_{kind}", f"report_{kind}", {}).id
 
 def _enqueue(session: Session, kind: str, source: str, payload: dict) -> Job:
     waiting = select(Job).where(Job.source == source, col(Job.status).in_(["queued", "running"]))
@@ -65,7 +72,9 @@ def _execute(session: Session, job: Job) -> Run:
     if job.kind == "ingest_board":
         ats, board = job.payload["ats"], job.payload["board"]
         fetch = BOARD_FETCHERS[ats]
-        return run_ingest(session, job.source, lambda: fetch(board))
+        run = run_ingest(session, job.source, lambda: fetch(board))
+        enqueue_extract(session, job.source)  # boards have descriptions, so read them next
+        return run
     if job.kind == "ingest_simplify":
         level = job.payload["level"]
         run = run_ingest(session, job.source, lambda: fetch_simplify(level, last_etag(session, job.source)))
@@ -76,6 +85,13 @@ def _execute(session: Session, job: Job) -> Run:
         run = Run(source=job.source)  # extract_greenhouse_imc: its counts show the cache hits
         run.counts = extract_pending(session, job.payload["source"])
         run.counts["matched"] = refresh_matches(session, source=job.payload["source"])  # facts are in: run the rules
+        run.ok, run.finished_at = True, utc_now()
+        session.add(run)
+        session.commit()
+        return run
+    if job.kind in ("send_daily", "send_weekly"):
+        run = Run(source=job.source) #report_daily: its count shows how many emails were sent
+        run.counts = send_daily_digests(session) if job.kind == "send_daily" else send_weekly_reports(session)
         run.ok, run.finished_at = True, utc_now()
         session.add(run)
         session.commit()

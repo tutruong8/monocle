@@ -24,6 +24,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  mailpit:
+    image: axllent/mailpit
+    ports: ["8025:8025"]   # the inbox in your browser; SMTP stays inside Docker on port 1025
   ollama:
     image: ollama/ollama
     profiles: ["llm"]

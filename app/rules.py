@@ -31,7 +31,7 @@ def evaluate(posting: Posting, facts: PostingFacts | None, profile: Profile, tod
     level = posting.level if posting.level != "unknown" else (facts.level if facts else "unknown")
     level = "new_grad" if level == "entry" else level
     if level == "event":
-        reasons.append("a event or interest form, not a job")
+        reasons.append("an event or interest form, not a job")
     elif level in ("mid", "senior"):
         reasons.append(f"{level}-level role")
     elif level in LEVEL_NAMES and level not in profile.levels:
