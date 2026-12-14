@@ -1,7 +1,7 @@
 [project]
 name = "monocle"
 version = "0.1.0"
-description = "Add your description here"
+description = "1,000+ Job and Internship postings in one singular no bloat email"
 requires-python = ">=3.14"
 dependencies = [
     "apscheduler>=3.11,<4",

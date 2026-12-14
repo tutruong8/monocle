@@ -1,0 +1,10 @@
+# Docker leaves these out of every image. Settings reach the containers through env_file in compose.yaml.
+.env
+.git
+.venv
+**/__pycache__
+*.pyc
+*.pdf
+.pytest_cache
+.ruff_cache
+.vscode

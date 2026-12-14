@@ -13,6 +13,10 @@ from app.reports.mailer import send_email
 FONTS = Path(__file__).parent / "fonts"  # Be Vietnam Pro, under the SIL Open Font License (OFL.txt)
 FONT = "BeVietnamPro"
 
+#1 day, 2 days, the s only when it isn't exactly 1 day
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
 def build_weekly_pdf(session: Session, user: User) -> bytes:
     now, today = utc_now(), local_today()
     week_ago = now - timedelta(days=7)
@@ -48,15 +52,14 @@ def build_weekly_pdf(session: Session, user: User) -> bytes:
 
     heading("This week")
     interns = sum(1 for _, posting in new if is_internship(posting))
-    line(f"{len(new)} new postings passed your rules ({len(new) - interns} full-time, {interns} internships).")
+    line(f"{plural(len(new), 'new posting')} passed your rules ({len(new) - interns} full-time, {plural(interns, 'internship')}).")
     line(f"You applied to {len(applied)}:" if applied else "No new applications this week.")
     for match, posting in applied:
         line(f"  {match.status_at:%a %b %d}  {posting.company} - {posting.title}")
 
     heading('Still "saved" the longest')
     for match, posting in saved:
-        days = (now - match.status_at).days
-        line(f"  {days} day{'' if days == 1 else 's'}  {posting.company} - {posting.title}")
+        line(f"  {plural((now - match.status_at).days, 'day')}  {posting.company} - {posting.title}")
     if not saved:
         line("  Nothing saved and waiting.")
     return bytes(pdf.output())
