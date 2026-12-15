@@ -179,6 +179,7 @@ It runs on a CPU, at several seconds per posting. Facts are cached by the postin
 - Let users choose their digest time
 - Scary-case tests from the plan, runnable with one command
 - Deploy the api, worker, and Postgres on a free tier
+- Also focus on IT roles along with CompSci, my interest has leaned toward that as of late
 
 See the [open issues](https://github.com/tutruong8/monocle/issues) for a full list of proposed features (and known issues).
 
